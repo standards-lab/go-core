@@ -65,8 +65,8 @@ Tasks run through [mise](https://mise.jdx.dev):
 
 ```
 mise run check      # build, vet, format, fix, tidy, test, and lint, then lint-context and lint-references; writes nothing
-mise run currency   # report requirements, Go, tools, and actions behind their latest
-mise run upgrade    # upgrade the go directive, requirements, and tools to their latest
+mise run currency   # report tools, Go, requirements, and action pins behind their latest, a held one with its reason
+mise run upgrade    # move every trailing pin but a held one: tools, the go directive, requirements, and action pins
 ```
 
 ## License
