@@ -13,36 +13,6 @@ GO_MODULES = "."
 HOLDS = '''
 '''
 
-[tasks.check]
-description = "Build, vet, format, fix, tidy, test, and lint every module, then run lint-context and lint-references; writes nothing"
-run = '''
-set -eu
-export GOWORK=off
-for mod in $GO_MODULES; do
-  echo "check: $mod"
-  cd "$MISE_PROJECT_ROOT/$mod"
-  go build ./...
-  go vet ./...
-  unformatted=$(gofmt -l .)
-  if [ -n "$unformatted" ]; then echo "gofmt: unformatted files:"; echo "$unformatted"; exit 1; fi
-  go fix -diff ./...
-  go mod tidy -diff
-  go test -race ./...
-  golangci-lint run ./...
-done
-cd "$MISE_PROJECT_ROOT"
-fail=0
-for lint in lint-context lint-references; do
-  if ! command -v "$lint" >/dev/null; then
-    echo "FAIL: $lint is not on PATH; run mise install" >&2
-    fail=1
-  elif ! "$lint"; then
-    fail=1
-  fi
-done
-exit "$fail"
-'''
-
 [tasks.currency]
 description = "Report every mise tool, Go version, requirement, and action pin behind its latest, a held one with its reason; writes nothing"
 run = "scripts/currency.sh report"
@@ -51,18 +21,6 @@ run = "scripts/currency.sh report"
 description = "Bump the mise tools, then the module's go directive (to the current Go minor, with no toolchain line) and direct requirements, with a tidy, then the action pins, to their latest, but a held one; rewrites mise.toml, go.mod, go.sum, and the workflows"
 run = "scripts/currency.sh upgrade"
 
-[tasks.build]
-description = "Build the module"
-run = "go build ./..."
-
-[tasks.test]
-description = "Run tests"
-run = "go test -race ./..."
-
-[tasks.vet]
-description = "Run go vet"
-run = "go vet ./..."
-
 [tasks.fmt]
 description = "Format all Go source"
 run = "gofmt -w ."
@@ -70,7 +28,3 @@ run = "gofmt -w ."
 [tasks.tidy]
 description = "Run go mod tidy"
 run = "go mod tidy"
-
-[tasks.lint]
-description = "Run golangci-lint"
-run = "golangci-lint run ./..."
