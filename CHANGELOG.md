@@ -6,6 +6,22 @@ All notable changes to `github.com/standards-lab/go-core` are documented here. T
 
 ## [Unreleased]
 
+### Changed
+
+- Each package's unit tests sit in its `test/` directory as an external test package
+  (`<pkg>/test/*_test.go`), `graph/graphtest` and `process/processtest` included. No exported API
+  changes.
+- The repository's check runs as step scripts in `scripts/check/` (`go.sh`, `lints.sh`), which
+  `mise run check` runs in turn.
+- Agent tasks live in the agent area, `.agent/mise-tasks/`, loaded only by the `agent` profile
+  (`mise.agent.toml`, under `MISE_ENV=agent`): one task per check step, and `test`, `vet`, and
+  `lint`. A person's tasks are `check`, `currency`, `upgrade`, `fmt`, and `tidy`; the inline
+  `build`, `test`, `vet`, and `lint` go, and there is no `build` task, since the module ships no
+  command.
+- `currency` and `upgrade` run the shared `scripts/currency.sh`, the one sqlate and go-database
+  carry, in its `report` and `upgrade` modes; `upgrade` also moves the workflows' action pins and
+  skips a pin the `HOLDS` list in `mise.toml` names.
+
 ## [v0.14.0] - 2026-11-28
 
 A new `sse` package reads and writes server-sent event streams. It joins go-core because the
