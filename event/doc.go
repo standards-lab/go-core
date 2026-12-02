@@ -8,6 +8,8 @@
 //     reports every way an event breaks the specification
 //   - [Header], a message's headers, and [Encode] and [Decode], which map an
 //     Event to and from binary content mode
+//   - [EncodeJSON] and [DecodeJSON], which map an Event to and from the
+//     CloudEvents JSON format
 //   - [EventKind], one event a domain raises, its type paired with the Go
 //     type of its data; [Define], which declares one, and [CheckType], the
 //     rule its type follows; [EventKind.Type], and [EventKind.Raise], which
@@ -33,6 +35,11 @@
 // ce-prefixed header, datacontenttype is the content-type header, and the
 // data travels as the message body. [Header] is a plain map, so it converts
 // to a NATS or HTTP header without this package importing either.
+//
+// [EncodeJSON] and [DecodeJSON] map an Event to and from the JSON format, a
+// structured event that carries its attributes and extensions as top-level
+// members of one JSON object. JSON data travels as the data member, and any
+// other data as data_base64, so the bytes round-trip unchanged.
 //
 // # Raising and emitting
 //
