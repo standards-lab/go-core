@@ -6,6 +6,21 @@ All notable changes to `github.com/standards-lab/go-core` are documented here. T
 
 ## [Unreleased]
 
+## [v0.15.0] - 2026-12-02
+
+The `event` package gains the CloudEvents JSON format beside its binary codec, so a service can
+write an event as one JSON document, such as an SSE relay's `data:`. The release adds no breaking
+change.
+
+### Added
+
+- `event.EncodeJSON` and `event.DecodeJSON` map an `Event` to and from the CloudEvents 1.0 JSON
+  format, carrying every attribute and extension the binary codec carries. JSON data is written
+  verbatim as `data` and any other data as `data_base64`, so the bytes round-trip unchanged.
+  Decoding refuses a document whose specversion is not 1.0, that lacks a required attribute,
+  that has an invalid extension name, or that has both `data` and `data_base64`; it returns
+  `time` in UTC.
+
 ### Changed
 
 - Each package's unit tests sit in its `test/` directory as an external test package
@@ -528,7 +543,8 @@ depends on the standard library alone.
   layered load: `Level` delegating its vocabulary to `slog`, `Format` selecting the handler, and the
   writer as a parameter to `New`.
 
-[Unreleased]: https://github.com/standards-lab/go-core/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/standards-lab/go-core/compare/v0.15.0...HEAD
+[v0.15.0]: https://github.com/standards-lab/go-core/compare/v0.14.0...v0.15.0
 [v0.14.0]: https://github.com/standards-lab/go-core/compare/v0.13.0...v0.14.0
 [v0.13.0]: https://github.com/standards-lab/go-core/compare/v0.12.0...v0.13.0
 [v0.12.0]: https://github.com/standards-lab/go-core/compare/v0.11.0...v0.12.0

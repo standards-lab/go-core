@@ -1,0 +1,7 @@
+{
+    "specversion" : "1.0",
+    "type" : "com.example.someevent",
+    "source" : "/mycontext",
+    "id" : "D234-1234-1234",
+    "data" : "I'm just a string"
+}
