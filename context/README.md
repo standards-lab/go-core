@@ -12,8 +12,9 @@ standard states the principles it follows.
 ## Capability map
 
 - **config** (built): layered configuration ([doc.go](../config/doc.go)).
-- **event** (built): the CloudEvents 1.0 envelope and its codec, and the event kinds, queue, and
-  recorder a domain raises and emits its events with ([doc.go](../event/doc.go)).
+- **event** (built): the CloudEvents 1.0 envelope and its binary and JSON codecs, and the event
+  kinds, queue, and recorder a domain raises and emits its events with
+  ([doc.go](../event/doc.go)).
 - **graph** (built): the typed dependency graph the lifecycle runs
   ([doc.go](../graph/doc.go)).
 - **graph/graphtest** (built): the check of a struct of handles against its nodes' names

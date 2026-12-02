@@ -11,8 +11,9 @@ All notable changes to `github.com/standards-lab/go-core` are documented here. T
 - `event.EncodeJSON` and `event.DecodeJSON` map an `Event` to and from the CloudEvents 1.0 JSON
   format, carrying every attribute and extension the binary codec carries. JSON data is written
   verbatim as `data` and any other data as `data_base64`, so the bytes round-trip unchanged.
-  Decoding refuses a document without specversion 1.0, with a missing required attribute or an
-  invalid extension name, or with both `data` and `data_base64`, and returns `time` in UTC.
+  Decoding refuses a document whose specversion is not 1.0, that lacks a required attribute,
+  that has an invalid extension name, or that has both `data` and `data_base64`; it returns
+  `time` in UTC.
 
 ### Changed
 
