@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/standards-lab/go-core/reactor"
@@ -23,8 +24,6 @@ func (c *counter) fn(context.Context, time.Time) error {
 	return nil
 }
 
-func settle() { time.Sleep(50 * time.Millisecond) }
-
 func TestWake_Interval(t *testing.T) {
 	c := newCounter()
 	r := reactor.New(reactor.Wake(5*time.Millisecond), c.fn, reactor.Options{})
@@ -38,83 +37,76 @@ func TestWake_Interval(t *testing.T) {
 }
 
 func TestWake_NudgesCoalesce(t *testing.T) {
-	c := newCounter()
-	w := reactor.Wake(time.Hour)
-	for range 5 {
-		w.Nudge()
-	}
-	r := reactor.New(w, c.fn, reactor.Options{})
-	if err := r.Start(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	recvOrFail(t, c.runs, "the nudged run")
-	settle()
-	if n := c.calls.Load(); n != 1 {
-		t.Fatalf("five nudges before the run ran %d times, want 1", n)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		c := newCounter()
+		w := reactor.Wake(time.Hour)
+		for range 5 {
+			w.Nudge()
+		}
+		startWithCleanup(t, context.Background(), reactor.New(w, c.fn, reactor.Options{}))
+		synctest.Wait()
+		if n := c.calls.Load(); n != 1 {
+			t.Fatalf("five nudges before the run ran %d times, want 1", n)
+		}
 
-	w.Nudge()
-	recvOrFail(t, c.runs, "the second nudged run")
-	settle()
-	if n := c.calls.Load(); n != 2 {
-		t.Errorf("a nudge after the run brought the total to %d, want 2", n)
-	}
-	if err := shutdown(t, r, failsafe); err != nil {
-		t.Fatal(err)
-	}
+		w.Nudge()
+		synctest.Wait()
+		if n := c.calls.Load(); n != 2 {
+			t.Errorf("a nudge after the run brought the total to %d, want 2", n)
+		}
+	})
 }
 
 func TestWake_NudgeDuringRun(t *testing.T) {
-	var calls atomic.Int32
-	running := make(chan struct{}, 1)
-	release := make(chan struct{})
-	w := reactor.Wake(time.Hour)
-	r := reactor.New(w, func(context.Context, time.Time) error {
-		if calls.Add(1) == 1 {
-			running <- struct{}{}
-			<-release
-		}
-		return nil
-	}, reactor.Options{})
-	if err := r.Start(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	w.Nudge()
-	recvOrFail(t, running, "the first run")
-	for range 3 {
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
+		running := make(chan struct{}, 1)
+		release := make(chan struct{})
+		w := reactor.Wake(time.Hour)
+		r := reactor.New(w, func(context.Context, time.Time) error {
+			if calls.Add(1) == 1 {
+				running <- struct{}{}
+				<-release
+			}
+			return nil
+		}, reactor.Options{})
+		startWithCleanup(t, context.Background(), r)
 		w.Nudge()
-	}
-	close(release)
-	eventually(t, func() bool { return calls.Load() == 2 }, "the run after the nudges")
-	settle()
-	if n := calls.Load(); n != 2 {
-		t.Errorf("nudges during a run brought the total to %d, want 2", n)
-	}
-	if err := shutdown(t, r, failsafe); err != nil {
-		t.Fatal(err)
-	}
+		recvOrFail(t, running, "the first run")
+		for range 3 {
+			w.Nudge()
+		}
+		close(release)
+		synctest.Wait()
+		if n := calls.Load(); n != 2 {
+			t.Errorf("nudges during a run brought the total to %d, want 2", n)
+		}
+	})
 }
 
 func TestWake_NoRunAfterShutdown(t *testing.T) {
-	c := newCounter()
-	w := reactor.Wake(time.Hour)
-	r := reactor.New(w, c.fn, reactor.Options{})
-	if err := r.Start(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	eventually(t, r.Ready, "readiness")
-	if err := shutdown(t, r, failsafe); err != nil {
-		t.Fatal(err)
-	}
-	w.Nudge()
-	w.Nudge()
-	settle()
-	if n := c.calls.Load(); n != 0 {
-		t.Errorf("nudges after Shutdown ran %d times, want 0", n)
-	}
-	if w.Ready() || r.Ready() {
-		t.Error("ready after Shutdown")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		c := newCounter()
+		w := reactor.Wake(time.Hour)
+		r := reactor.New(w, c.fn, reactor.Options{})
+		startWithCleanup(t, context.Background(), r)
+		synctest.Wait()
+		if !r.Ready() {
+			t.Fatal("not ready once started")
+		}
+		if err := shutdown(t, r, failsafe); err != nil {
+			t.Fatal(err)
+		}
+		w.Nudge()
+		w.Nudge()
+		synctest.Wait()
+		if n := c.calls.Load(); n != 0 {
+			t.Errorf("nudges after Shutdown ran %d times, want 0", n)
+		}
+		if w.Ready() || r.Ready() {
+			t.Error("ready after Shutdown")
+		}
+	})
 }
 
 func TestWake_HandlerErrorOnErr(t *testing.T) {
