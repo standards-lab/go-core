@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/standards-lab/go-core/config"
@@ -142,6 +143,18 @@ func run(ctx context.Context, lc *lifecycle.Coordinator) <-chan error {
 	done := make(chan error, 1)
 	go func() { done <- lc.Run(ctx) }()
 	return done
+}
+
+func stillRunning(t *testing.T, lc *lifecycle.Coordinator, done <-chan error, after string) {
+	t.Helper()
+	select {
+	case err := <-done:
+		t.Fatalf("Run returned %v %s", err, after)
+	default:
+	}
+	if !lc.Ready() {
+		t.Fatalf("coordinator not ready %s", after)
+	}
 }
 
 func runThrough(lc *lifecycle.Coordinator) error {
@@ -402,31 +415,31 @@ func TestRun_MonitorFailureShutsDown(t *testing.T) {
 }
 
 func TestRun_MonitorIgnoresNilAndClose(t *testing.T) {
-	lc := coordinator(t, failsafe, graph.New())
+	synctest.Test(t, func(t *testing.T) {
+		lc := coordinator(t, failsafe, graph.New())
 
-	errs := make(chan error)
-	lc.Monitor(errs)
+		errs := make(chan error)
+		lc.Monitor(errs)
 
-	ready := make(chan struct{})
-	lc.OnReady(func() { close(ready) })
+		ready := make(chan struct{})
+		lc.OnReady(func() { close(ready) })
 
-	ctx, cancel := context.WithCancel(context.Background())
-	done := run(ctx, lc)
+		ctx, cancel := context.WithCancel(t.Context())
+		done := run(ctx, lc)
 
-	recvOrFail(t, ready, "coordinator to become ready")
+		recvOrFail(t, ready, "coordinator to become ready")
 
-	errs <- nil
-	close(errs)
+		errs <- nil
+		close(errs)
 
-	time.Sleep(20 * time.Millisecond)
-	if !lc.Ready() {
-		t.Fatal("coordinator left running after a nil monitor error or close")
-	}
+		synctest.Wait()
+		stillRunning(t, lc, done, "after a nil monitor error or close")
 
-	cancel()
-	if err := recvOrFail(t, done, "Run to return"); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
+		cancel()
+		if err := recvOrFail(t, done, "Run to return"); err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+	})
 }
 
 func TestRun_PreCancelledContextStartsNothing(t *testing.T) {
@@ -555,42 +568,48 @@ func TestRun_LayersStartLowestFirst(t *testing.T) {
 }
 
 func TestRun_LayerBarrierBlocksTheNextLayer(t *testing.T) {
-	blocked := make(chan struct{})
-	release := make(chan struct{})
-	var second atomic.Bool
-	g := graph.New()
-	first := value(g, "first", starter(func(context.Context) error {
-		close(blocked)
-		<-release
-		return nil
-	}))
-	top := value(g, "second", starter(func(context.Context) error {
-		second.Store(true)
-		return nil
-	}), first)
-	lc := coordinator(t, failsafe, g, top)
+	synctest.Test(t, func(t *testing.T) {
+		blocked := make(chan struct{})
+		release := make(chan struct{})
+		var second atomic.Bool
+		g := graph.New()
+		first := value(g, "first", starter(func(ctx context.Context) error {
+			close(blocked)
+			select {
+			case <-release:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}))
+		top := value(g, "second", starter(func(context.Context) error {
+			second.Store(true)
+			return nil
+		}), first)
+		lc := coordinator(t, failsafe, g, top)
 
-	ready := make(chan struct{})
-	lc.OnReady(func() { close(ready) })
+		ready := make(chan struct{})
+		lc.OnReady(func() { close(ready) })
 
-	ctx, cancel := context.WithCancel(context.Background())
-	done := run(ctx, lc)
+		ctx, cancel := context.WithCancel(t.Context())
+		done := run(ctx, lc)
 
-	recvOrFail(t, blocked, "layer 0 to start")
-	time.Sleep(20 * time.Millisecond)
-	if second.Load() {
-		t.Fatal("layer 1 started while layer 0 was still starting")
-	}
+		recvOrFail(t, blocked, "layer 0 to start")
+		synctest.Wait()
+		if second.Load() {
+			t.Fatal("layer 1 started while layer 0 was still starting")
+		}
 
-	close(release)
-	recvOrFail(t, ready, "coordinator to become ready")
-	cancel()
-	if err := recvOrFail(t, done, "Run to return"); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-	if !second.Load() {
-		t.Fatal("layer 1 never started")
-	}
+		close(release)
+		recvOrFail(t, ready, "coordinator to become ready")
+		cancel()
+		if err := recvOrFail(t, done, "Run to return"); err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		if !second.Load() {
+			t.Fatal("layer 1 never started")
+		}
+	})
 }
 
 func TestRun_ShutdownReversesLayers(t *testing.T) {

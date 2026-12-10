@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/standards-lab/go-core/graph"
@@ -114,30 +115,30 @@ func TestRun_MonitoredValueFailureEndsRun(t *testing.T) {
 }
 
 func TestRun_MonitoredValueIgnoresNilCloseAndNilChannel(t *testing.T) {
-	errs := make(source)
-	g := graph.New()
-	src := value(g, "source", errs)
-	silent := value(g, "silent", source(nil))
-	lc := coordinator(t, failsafe, g, src, silent)
+	synctest.Test(t, func(t *testing.T) {
+		errs := make(source)
+		g := graph.New()
+		src := value(g, "source", errs)
+		silent := value(g, "silent", source(nil))
+		lc := coordinator(t, failsafe, g, src, silent)
 
-	ready := make(chan struct{})
-	lc.OnReady(func() { close(ready) })
-	ctx, cancel := context.WithCancel(context.Background())
-	done := run(ctx, lc)
-	recvOrFail(t, ready, "coordinator to become ready")
+		ready := make(chan struct{})
+		lc.OnReady(func() { close(ready) })
+		ctx, cancel := context.WithCancel(t.Context())
+		done := run(ctx, lc)
+		recvOrFail(t, ready, "coordinator to become ready")
 
-	errs <- nil
-	close(errs)
+		errs <- nil
+		close(errs)
 
-	time.Sleep(20 * time.Millisecond)
-	if !lc.Ready() {
-		t.Fatal("coordinator left running after a nil error, a close, or a nil channel")
-	}
+		synctest.Wait()
+		stillRunning(t, lc, done, "after a nil error, a close, or a nil channel")
 
-	cancel()
-	if err := recvOrFail(t, done, "Run to return"); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
+		cancel()
+		if err := recvOrFail(t, done, "Run to return"); err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+	})
 }
 
 func TestRun_MonitoredValueIsReadAfterStartup(t *testing.T) {
