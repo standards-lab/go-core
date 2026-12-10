@@ -92,7 +92,7 @@ func TestReactor_ShutdownDrainsInFlight(t *testing.T) {
 			t.Error("the handler's context ended before the drain finished")
 		}
 		n := calls.Load()
-		synctest.Wait()
+		time.Sleep(30 * time.Millisecond)
 		if calls.Load() != n {
 			t.Error("a tick was handled after Shutdown returned")
 		}

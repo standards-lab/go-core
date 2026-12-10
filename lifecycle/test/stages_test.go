@@ -38,11 +38,7 @@ func TestRun_ServesAGraphShapedLikeTheWebService(t *testing.T) {
 
 		recvOrFail(t, serving, "the server's Start")
 		synctest.Wait()
-		select {
-		case err := <-done:
-			t.Fatalf("Run returned %v before its context ended", err)
-		default:
-		}
+		stillRunning(t, lc, done, "before its context ended")
 		starts := [][]string{
 			{"start config"},
 			{"start database", "start store"},
