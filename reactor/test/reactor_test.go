@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/standards-lab/go-core/reactor"
@@ -44,43 +45,58 @@ func shutdown(t *testing.T, r interface{ Shutdown(context.Context) error }, d ti
 	return r.Shutdown(ctx)
 }
 
-func TestReactor_ShutdownDrainsInFlight(t *testing.T) {
-	started := make(chan struct{}, 1)
-	var calls atomic.Int32
-	var ended, finished atomic.Bool
-	r := reactor.New(reactor.Every(5*time.Millisecond), func(ctx context.Context, _ time.Time) error {
-		calls.Add(1)
-		select {
-		case started <- struct{}{}:
-		default:
-		}
-		time.Sleep(50 * time.Millisecond)
-		ended.Store(ctx.Err() != nil)
-		finished.Store(true)
-		return nil
-	}, reactor.Options{})
-
-	runCtx, cancelRun := context.WithCancel(context.Background())
-	if err := r.Start(runCtx); err != nil {
+func startWithCleanup(t *testing.T, ctx context.Context, r interface {
+	Start(context.Context) error
+	Shutdown(context.Context) error
+}) {
+	t.Helper()
+	if err := r.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	recvOrFail(t, started, "the first tick")
-	cancelRun()
+	t.Cleanup(func() {
+		if err := shutdown(t, r, failsafe); err != nil {
+			t.Errorf("Shutdown: %v", err)
+		}
+	})
+}
 
-	if err := shutdown(t, r, failsafe); err != nil {
-		t.Fatalf("Shutdown: %v", err)
-	}
-	if !finished.Load() {
-		t.Error("Shutdown returned before the in-flight handler finished")
-	}
-	if ended.Load() {
-		t.Error("the handler's context ended before the drain finished")
-	}
-	n := calls.Load()
-	time.Sleep(30 * time.Millisecond)
-	if calls.Load() != n {
-		t.Error("a tick was handled after Shutdown returned")
-	}
+func TestReactor_ShutdownDrainsInFlight(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		started := make(chan struct{}, 1)
+		var calls atomic.Int32
+		var ended, finished atomic.Bool
+		r := reactor.New(reactor.Every(5*time.Millisecond), func(ctx context.Context, _ time.Time) error {
+			calls.Add(1)
+			select {
+			case started <- struct{}{}:
+			default:
+			}
+			time.Sleep(50 * time.Millisecond)
+			ended.Store(ctx.Err() != nil)
+			finished.Store(true)
+			return nil
+		}, reactor.Options{})
+
+		runCtx, cancelRun := context.WithCancel(context.Background())
+		startWithCleanup(t, runCtx, r)
+		recvOrFail(t, started, "the first tick")
+		cancelRun()
+
+		if err := shutdown(t, r, failsafe); err != nil {
+			t.Fatalf("Shutdown: %v", err)
+		}
+		if !finished.Load() {
+			t.Error("Shutdown returned before the in-flight handler finished")
+		}
+		if ended.Load() {
+			t.Error("the handler's context ended before the drain finished")
+		}
+		n := calls.Load()
+		synctest.Wait()
+		if calls.Load() != n {
+			t.Error("a tick was handled after Shutdown returned")
+		}
+	})
 }
 
 func TestReactor_RunContextDoesNotStop(t *testing.T) {
